@@ -13,7 +13,10 @@ import pandas as pd
 
 from service.config import (
     DATASET_ROOT_ENV_VAR,
+    DEFAULT_CONFIG_FILENAME,
+    DEFAULT_ENV_FILENAME,
     close_logger_handlers,
+    load_dotenv,
     load_or_create_config,
     normalize_extensions,
     resolve_dataset_config,
@@ -47,18 +50,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     target_group.add_argument(
         "--dataset",
         metavar="NAME",
-        help="Name of the dataset profile defined under 'datasets' in local_config.json.",
+        help=f"Name of the dataset profile defined under 'datasets' in {DEFAULT_CONFIG_FILENAME}.",
     )
     target_group.add_argument(
         "--all",
         action="store_true",
-        help="Process all dataset profiles defined under 'datasets' in local_config.json.",
+        help=f"Process all dataset profiles defined under 'datasets' in {DEFAULT_CONFIG_FILENAME}.",
     )
     parser.add_argument(
         "--config",
         type=Path,
         default=None,
-        help="Optional path to config JSON file (defaults to local_config.json next to this script).",
+        help=f"Optional path to config JSON file (defaults to {DEFAULT_CONFIG_FILENAME} next to this script).",
     )
     parser.add_argument(
         "--dataset-root",
@@ -66,7 +69,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help=(
             "Optional root directory containing dataset folders and manifests "
-            f"(overrides {DATASET_ROOT_ENV_VAR} and 'dataset_root' in config)."
+            f"(overrides {DATASET_ROOT_ENV_VAR} in environment/.env and 'dataset_root' in config)."
         ),
     )
     parser.add_argument(
@@ -235,19 +238,29 @@ def main(argv: list[str] | None = None) -> int:
 
     config, created_template = load_or_create_config(script_dir, config_path=config_path)
     if created_template:
-        target = config_path if config_path is not None else script_dir / "local_config.json"
+        target = (
+            config_path
+            if config_path is not None
+            else script_dir / DEFAULT_CONFIG_FILENAME
+        )
         print(
             f"Created template config at '{target}'. "
-            "Please review 'dataset_root' and 'datasets', then run again."
+            "Please review 'datasets', then run again."
         )
         return 1
 
-    dataset_root = resolve_dataset_root(
-        config,
-        script_dir,
-        cli_dataset_root=args.dataset_root,
-        env_dataset_root=os.environ.get(DATASET_ROOT_ENV_VAR),
-    )
+    dotenv_values = load_dotenv(script_dir / DEFAULT_ENV_FILENAME)
+    try:
+        dataset_root = resolve_dataset_root(
+            config,
+            script_dir,
+            cli_dataset_root=args.dataset_root,
+            env_dataset_root=os.environ.get(DATASET_ROOT_ENV_VAR),
+            dotenv_dataset_root=dotenv_values.get(DATASET_ROOT_ENV_VAR),
+        )
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     datasets = config.get("datasets")
     if not isinstance(datasets, dict) or not datasets:
         print(

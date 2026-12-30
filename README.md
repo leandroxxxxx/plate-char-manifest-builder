@@ -30,10 +30,10 @@ plate-char-dataset/
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp local_config.example.json local_config.json
+cp .env.example .env
 ```
 
-Review `local_config.json` to adjust `dataset_root`, `image_extensions`, or dataset profiles under `datasets`.
+Set `PLATE_DATASET_ROOT` in `.env` (gitignored) to the root directory containing `data/` and `manifests/`. Structured dataset profiles, extensions, and mapping rules live in the tracked `config.json`.
 
 ## Usage
 
@@ -57,11 +57,11 @@ Process all configured datasets:
 
 Useful flags:
 
-- `--dataset-root PATH`: Override the root directory containing `data/` and `manifests/`. Resolution precedence is: `--dataset-root` > `PLATE_DATASET_ROOT` environment variable > `dataset_root` in `local_config.json`.
+- `--dataset-root PATH`: Override the root directory containing `data/` and `manifests/`. Resolution precedence is: `--dataset-root` > `PLATE_DATASET_ROOT` OS environment variable > `.env` > `dataset_root` in `config.json` (if set).
 - `--dry-run`: Validate and print summary without writing manifests or backups.
 - `--rebuild`: Back up the existing manifest (`*.bak`) and rebuild from scratch.
 - `--report-missing`: List manifest entries whose image files no longer exist on disk.
-- `--config PATH`: Use an alternate JSON config file instead of `local_config.json`.
+- `--config PATH`: Use an alternate JSON config file instead of `config.json`.
 
 ## Verification
 

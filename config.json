@@ -1,5 +1,4 @@
 {
-  "dataset_root": "..",
   "recursive": true,
   "image_extensions": [
     ".png"

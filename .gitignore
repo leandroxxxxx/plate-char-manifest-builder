@@ -1,4 +1,7 @@
-# Local configuration (copy from local_config.example.json)
+# Local environment variables (copy from .env.example)
+.env
+
+# Legacy local config override (if used)
 local_config.json
 
 # Python virtual environments and caches
@@ -7,3 +10,6 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+
+# IDE
+.vscode/

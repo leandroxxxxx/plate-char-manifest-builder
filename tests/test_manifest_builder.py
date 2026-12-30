@@ -20,6 +20,7 @@ import build_manifest
 from service.config import (
     DATASET_ROOT_ENV_VAR,
     DEFAULT_CONFIG,
+    load_dotenv,
     resolve_dataset_root,
 )
 from service.crop_parser import (
@@ -413,40 +414,86 @@ class ScannerTests(unittest.TestCase):
 
 
 class DatasetRootResolutionTests(unittest.TestCase):
-    def test_precedence_cli_env_config_and_relative_fallback(self) -> None:
+    def test_load_dotenv_parsing_and_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            self.assertEqual(load_dotenv(base / "missing.env"), {})
+
+            env_file = base / ".env"
+            env_file.write_text(
+                "\n".join(
+                    [
+                        "# comment line",
+                        "",
+                        "PLATE_DATASET_ROOT=/path/to/dataset",
+                        'DOUBLE_QUOTED="value with spaces"',
+                        "SINGLE_QUOTED='single value'",
+                        "export EXPORTED_KEY=exported_val",
+                        "MALFORMED_LINE_NO_EQUALS",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            parsed = load_dotenv(env_file)
+            self.assertEqual(
+                parsed,
+                {
+                    "PLATE_DATASET_ROOT": "/path/to/dataset",
+                    "DOUBLE_QUOTED": "value with spaces",
+                    "SINGLE_QUOTED": "single value",
+                    "EXPORTED_KEY": "exported_val",
+                },
+            )
+
+    def test_precedence_cli_env_dotenv_config_and_missing_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             script_dir = base / "repo"
             cli_root = base / "cli_root"
             env_root = base / "env_root"
+            dotenv_root = base / "dotenv_root"
             cfg_root = base / "cfg_root"
 
             cfg = {"dataset_root": str(cfg_root)}
 
-            # CLI overrides both env and config
+            # CLI overrides OS env, .env, and config
             resolved = resolve_dataset_root(
                 cfg,
                 script_dir,
                 cli_dataset_root=cli_root,
                 env_dataset_root=str(env_root),
+                dotenv_dataset_root=str(dotenv_root),
             )
             self.assertEqual(resolved, cli_root.resolve())
 
-            # Env overrides config
+            # OS env overrides .env and config
             resolved = resolve_dataset_root(
                 cfg,
                 script_dir,
                 cli_dataset_root=None,
                 env_dataset_root=str(env_root),
+                dotenv_dataset_root=str(dotenv_root),
             )
             self.assertEqual(resolved, env_root.resolve())
 
-            # Empty/whitespace env falls back to config
+            # Empty/whitespace OS env falls back to .env
             resolved = resolve_dataset_root(
                 cfg,
                 script_dir,
                 cli_dataset_root=None,
                 env_dataset_root="   ",
+                dotenv_dataset_root=str(dotenv_root),
+            )
+            self.assertEqual(resolved, dotenv_root.resolve())
+
+            # Empty/whitespace .env falls back to config
+            resolved = resolve_dataset_root(
+                cfg,
+                script_dir,
+                cli_dataset_root=None,
+                env_dataset_root=None,
+                dotenv_dataset_root="   ",
             )
             self.assertEqual(resolved, cfg_root.resolve())
 
@@ -457,8 +504,19 @@ class DatasetRootResolutionTests(unittest.TestCase):
                 script_dir,
                 cli_dataset_root=None,
                 env_dataset_root=None,
+                dotenv_dataset_root=None,
             )
             self.assertEqual(resolved, (script_dir / "../shared_data").resolve())
+
+            # Missing dataset_root across all sources raises ValueError
+            with self.assertRaises(ValueError):
+                resolve_dataset_root(
+                    {},
+                    script_dir,
+                    cli_dataset_root=None,
+                    env_dataset_root=None,
+                    dotenv_dataset_root=None,
+                )
 
 
 class EndToEndCLITests(unittest.TestCase):
@@ -481,7 +539,10 @@ class EndToEndCLITests(unittest.TestCase):
         return config_path
 
     def _run_cli(
-        self, argv: list[str], env_dataset_root: str | None = None
+        self,
+        argv: list[str],
+        env_dataset_root: str | None = None,
+        dotenv_values: dict[str, str] | None = None,
     ) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -491,36 +552,57 @@ class EndToEndCLITests(unittest.TestCase):
         if env_dataset_root is not None:
             env_patch[DATASET_ROOT_ENV_VAR] = env_dataset_root
         with patch.dict(os.environ, env_patch, clear=True):
-            with redirect_stdout(stdout), redirect_stderr(stderr):
-                code = build_manifest.main(argv)
+            with patch(
+                "build_manifest.load_dotenv",
+                return_value=dotenv_values or {},
+            ):
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    code = build_manifest.main(argv)
         return code, stdout.getvalue(), stderr.getvalue()
 
-    def test_cli_dataset_root_and_env_overrides(self) -> None:
+    def test_cli_dataset_root_env_and_dotenv_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             workspace = base / "workspace"
             workspace.mkdir(parents=True, exist_ok=True)
-            dummy_cfg_root = base / "dummy_cfg_root"
             dummy_env_root = base / "dummy_env_root"
+            dummy_dotenv_root = base / "dummy_dotenv_root"
 
             config_path = self._setup_workspace(workspace)
             cfg = json.loads(config_path.read_text(encoding="utf-8"))
-            cfg["dataset_root"] = str(dummy_cfg_root)
+            cfg.pop("dataset_root", None)
             config_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
-            real_manifest = workspace / "manifests/manifest_real.csv"
+            # No dataset_root anywhere returns exit code 1
+            code, _out, err = self._run_cli(
+                ["--config", str(config_path), "--dataset", "real"]
+            )
+            self.assertEqual(code, 1)
+            self.assertIn("dataset_root is not configured", err)
 
-            # Env var overrides config dataset_root
+            # .env provides PLATE_DATASET_ROOT when config has no dataset_root
+            real_manifest = workspace / "manifests/manifest_real.csv"
             code, _out, err = self._run_cli(
                 ["--config", str(config_path), "--dataset", "real"],
-                env_dataset_root=str(workspace),
+                dotenv_values={DATASET_ROOT_ENV_VAR: str(workspace)},
             )
             self.assertEqual(code, 0, msg=err)
             self.assertTrue(real_manifest.exists())
-            self.assertFalse((dummy_cfg_root / "manifests/manifest_real.csv").exists())
 
-            # CLI --dataset-root overrides both env var and config
+            # OS env var overrides .env
             synth_manifest = workspace / "manifests/manifest_semi_synthetic.csv"
+            code, _out, err = self._run_cli(
+                ["--config", str(config_path), "--dataset", "semi_synthetic"],
+                env_dataset_root=str(workspace),
+                dotenv_values={DATASET_ROOT_ENV_VAR: str(dummy_dotenv_root)},
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertTrue(synth_manifest.exists())
+            self.assertFalse(
+                (dummy_dotenv_root / "manifests/manifest_semi_synthetic.csv").exists()
+            )
+
+            # CLI --dataset-root overrides both OS env var and .env
             code, _out, err = self._run_cli(
                 [
                     "--config",
@@ -529,16 +611,14 @@ class EndToEndCLITests(unittest.TestCase):
                     "semi_synthetic",
                     "--dataset-root",
                     str(workspace),
+                    "--dry-run",
                 ],
                 env_dataset_root=str(dummy_env_root),
+                dotenv_values={DATASET_ROOT_ENV_VAR: str(dummy_dotenv_root)},
             )
             self.assertEqual(code, 0, msg=err)
-            self.assertTrue(synth_manifest.exists())
             self.assertFalse(
                 (dummy_env_root / "manifests/manifest_semi_synthetic.csv").exists()
-            )
-            self.assertFalse(
-                (dummy_cfg_root / "manifests/manifest_semi_synthetic.csv").exists()
             )
 
     def test_cli_workflows(self) -> None:

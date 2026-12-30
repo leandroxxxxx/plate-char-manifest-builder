@@ -9,13 +9,14 @@ Build and incrementally update unified CSV manifests (`manifest_real.csv`, `mani
 ## Repository Map
 
 - `build_manifest.py` — CLI entry point (`--dataset`, `--all`, `--config`, `--dry-run`, `--rebuild`, `--report-missing`) and per-dataset orchestration.
-- `service/config.py` — Config loading, `dataset_root` & profile resolution, extension normalization, logger lifecycle.
+- `service/config.py` — Structured config loading (`config.json`), lightweight `.env` loader (`load_dotenv`), `dataset_root` & profile resolution, extension normalization, logger lifecycle.
 - `service/scanner.py` — Recursive image discovery, duplicate filename detection, POSIX relative path calculation.
 - `service/crop_parser.py` — Format-specific filename regexes, metadata validation, image dimension reading.
 - `service/manifest_store.py` — Canonical schema (`MANIFEST_COLUMNS`), CSV persistence, `frame_index` recomputation, backups, missing-file checks.
 - `service/reporting.py` — Console summary formatting.
 - `tests/test_manifest_builder.py` — Unit and end-to-end CLI tests using temporary directories and real OpenCV PNGs.
-- `local_config.example.json` — Tracked config template (`local_config.json` is gitignored).
+- `config.json` — Tracked structured dataset configuration (no machine-specific paths).
+- `.env.example` — Tracked environment template (`.env` is gitignored and holds `PLATE_DATASET_ROOT`).
 
 ## Progressive Context Loading
 
@@ -46,5 +47,5 @@ Before reporting completion on code changes, run:
 Update `docs/manifest-schema.md` or `docs/architecture.md` in the same change whenever you modify:
 
 - `MANIFEST_COLUMNS`, filename regexes, validation rules, or rejection codes.
-- CLI flags, `local_config.json` structure, or module responsibilities.
+- CLI flags, `config.json` / `.env` structure, or module responsibilities.
 - Supported dataset formats.

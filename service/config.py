@@ -10,6 +10,8 @@ from typing import Any
 
 SUPPORTED_FORMATS = frozenset({"real", "semi_synthetic"})
 DATASET_ROOT_ENV_VAR = "PLATE_DATASET_ROOT"
+DEFAULT_CONFIG_FILENAME = "config.json"
+DEFAULT_ENV_FILENAME = ".env"
 
 SHARED_DATASET_KEYS = (
     "recursive",
@@ -28,7 +30,6 @@ REQUIRED_DATASET_KEYS = (
 )
 
 DEFAULT_CONFIG: dict[str, Any] = {
-    "dataset_root": "..",
     "recursive": True,
     "image_extensions": [".png"],
     "read_image_size": True,
@@ -54,11 +55,38 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
+def load_dotenv(env_path: Path) -> dict[str, str]:
+    """Load simple KEY=VALUE entries from a .env file without mutating os.environ."""
+    if not env_path.exists():
+        return {}
+
+    values: dict[str, str] = {}
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        if "=" not in line:
+            continue
+        key, raw_value = line.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = raw_value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
 def load_or_create_config(
     script_dir: Path, config_path: Path | None = None
 ) -> tuple[dict[str, Any], bool]:
-    """Load local_config.json (or a custom path) or create a template file if missing."""
-    target_path = config_path if config_path is not None else script_dir / "local_config.json"
+    """Load config.json (or a custom path) or create a template file if missing."""
+    target_path = (
+        config_path if config_path is not None else script_dir / DEFAULT_CONFIG_FILENAME
+    )
     if not target_path.exists():
         target_path.parent.mkdir(parents=True, exist_ok=True)
         target_path.write_text(
@@ -80,18 +108,29 @@ def resolve_dataset_root(
     script_dir: Path,
     cli_dataset_root: Path | None = None,
     env_dataset_root: str | None = None,
+    dotenv_dataset_root: str | None = None,
 ) -> Path:
-    """Resolve dataset_root with precedence: CLI > env var > config > script_dir."""
+    """Resolve dataset_root with precedence: CLI > OS env > .env > config JSON."""
     if cli_dataset_root is not None:
         return Path(cli_dataset_root).expanduser().resolve()
 
     if env_dataset_root is not None and env_dataset_root.strip():
         return Path(env_dataset_root.strip()).expanduser().resolve()
 
+    if dotenv_dataset_root is not None and dotenv_dataset_root.strip():
+        return Path(dotenv_dataset_root.strip()).expanduser().resolve()
+
     root_cfg = config.get("dataset_root")
     if not root_cfg:
         root_cfg = config.get("project_root")
-    dataset_root = Path(root_cfg) if root_cfg else script_dir
+    if not root_cfg or not str(root_cfg).strip():
+        raise ValueError(
+            "dataset_root is not configured. Pass --dataset-root, set "
+            f"{DATASET_ROOT_ENV_VAR} (in environment or .env), or define "
+            "'dataset_root' in config."
+        )
+
+    dataset_root = Path(str(root_cfg).strip()).expanduser()
     if not dataset_root.is_absolute():
         dataset_root = (script_dir / dataset_root).resolve()
     else:
