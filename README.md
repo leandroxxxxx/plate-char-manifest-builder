@@ -11,16 +11,16 @@ plate-char-dataset/
 ├── data/
 │   ├── crops/
 │   │   ├── real/                 # Real character crops (scanned recursively)
-│   │   └── semi_synthetic/       # Semi-synthetic crops in session/camera subfolders
+│   │   ├── semi_synthetic/       # Semi-synthetic crops in session/camera subfolders
+│   │   └── manifests/
+│   │       ├── manifest_real.csv
+│   │       ├── manifest_semi_synthetic.csv
+│   │       └── logs/
+│   │           ├── build_real.log
+│   │           └── build_semi_synthetic.log
 │   └── frames/                   # Source frames (not scanned by this tool)
 │       ├── real/
 │       └── semi_synthetic/
-├── manifests/
-│   ├── manifest_real.csv
-│   ├── manifest_semi_synthetic.csv
-│   └── logs/
-│       ├── build_real.log
-│       └── build_semi_synthetic.log
 └── script-manifest-csv/          # This repository
 ```
 

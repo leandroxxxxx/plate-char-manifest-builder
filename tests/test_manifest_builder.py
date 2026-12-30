@@ -581,7 +581,7 @@ class EndToEndCLITests(unittest.TestCase):
             self.assertIn("dataset_root is not configured", err)
 
             # .env provides PLATE_DATASET_ROOT when config has no dataset_root
-            real_manifest = workspace / "manifests/manifest_real.csv"
+            real_manifest = workspace / "data/crops/manifests/manifest_real.csv"
             code, _out, err = self._run_cli(
                 ["--config", str(config_path), "--dataset", "real"],
                 dotenv_values={DATASET_ROOT_ENV_VAR: str(workspace)},
@@ -590,7 +590,7 @@ class EndToEndCLITests(unittest.TestCase):
             self.assertTrue(real_manifest.exists())
 
             # OS env var overrides .env
-            synth_manifest = workspace / "manifests/manifest_semi_synthetic.csv"
+            synth_manifest = workspace / "data/crops/manifests/manifest_semi_synthetic.csv"
             code, _out, err = self._run_cli(
                 ["--config", str(config_path), "--dataset", "semi_synthetic"],
                 env_dataset_root=str(workspace),
@@ -599,7 +599,7 @@ class EndToEndCLITests(unittest.TestCase):
             self.assertEqual(code, 0, msg=err)
             self.assertTrue(synth_manifest.exists())
             self.assertFalse(
-                (dummy_dotenv_root / "manifests/manifest_semi_synthetic.csv").exists()
+                (dummy_dotenv_root / "data/crops/manifests/manifest_semi_synthetic.csv").exists()
             )
 
             # CLI --dataset-root overrides both OS env var and .env
@@ -618,7 +618,7 @@ class EndToEndCLITests(unittest.TestCase):
             )
             self.assertEqual(code, 0, msg=err)
             self.assertFalse(
-                (dummy_env_root / "manifests/manifest_semi_synthetic.csv").exists()
+                (dummy_env_root / "data/crops/manifests/manifest_semi_synthetic.csv").exists()
             )
 
     def test_cli_workflows(self) -> None:
@@ -626,8 +626,8 @@ class EndToEndCLITests(unittest.TestCase):
             root = Path(tmp)
             config_path = self._setup_workspace(root)
 
-            real_manifest = root / "manifests/manifest_real.csv"
-            synth_manifest = root / "manifests/manifest_semi_synthetic.csv"
+            real_manifest = root / "data/crops/manifests/manifest_real.csv"
+            synth_manifest = root / "data/crops/manifests/manifest_semi_synthetic.csv"
 
             # Dry run creates no manifest files
             code, out, err = self._run_cli(
@@ -708,7 +708,9 @@ class EndToEndCLITests(unittest.TestCase):
                 ["--config", str(config_path), "--dataset", "semi_synthetic", "--rebuild"]
             )
             self.assertEqual(code, 0, msg=err)
-            backups = list((root / "manifests").glob("manifest_semi_synthetic.csv.*.bak"))
+            backups = list(
+                (root / "data/crops/manifests").glob("manifest_semi_synthetic.csv.*.bak")
+            )
             self.assertEqual(len(backups), 1)
             df_rebuilt = load_existing_manifest(synth_manifest)
             self.assertEqual(len(df_rebuilt), 2)

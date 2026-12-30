@@ -57,15 +57,15 @@ If none of the four is set, the CLI exits with status `1` and an error message o
       "format": "real",
       "domain": "real",
       "image_dirs": ["data/crops/real"],
-      "manifest_filename": "manifests/manifest_real.csv",
-      "log_filename": "manifests/logs/build_real.log"
+      "manifest_filename": "data/crops/manifests/manifest_real.csv",
+      "log_filename": "data/crops/manifests/logs/build_real.log"
     },
     "semi_synthetic": {
       "format": "semi_synthetic",
       "domain": "semi_synthetic",
       "image_dirs": ["data/crops/semi_synthetic"],
-      "manifest_filename": "manifests/manifest_semi_synthetic.csv",
-      "log_filename": "manifests/logs/build_semi_synthetic.log"
+      "manifest_filename": "data/crops/manifests/manifest_semi_synthetic.csv",
+      "log_filename": "data/crops/manifests/logs/build_semi_synthetic.log"
     }
   }
 }
