@@ -6,8 +6,8 @@ Overview of module responsibilities, execution flow, and how to extend the manif
 
 | File | Responsibility |
 | --- | --- |
-| [`build_manifest.py`](../build_manifest.py) | Parses CLI arguments (`--dataset`, `--all`, `--config`, `--dry-run`, `--rebuild`, `--report-missing`) and orchestrates one isolated run per dataset profile via `process_dataset()`. |
-| [`service/config.py`](../service/config.py) | Loads or creates config JSON (`load_or_create_config`), resolves `dataset_root` and relative paths, merges shared defaults with per-dataset profiles (`resolve_dataset_config`), validates `SUPPORTED_FORMATS`, and manages logger setup/teardown (`setup_logger`, `close_logger_handlers`). |
+| [`build_manifest.py`](../build_manifest.py) | Parses CLI arguments (`--dataset`, `--all`, `--config`, `--dataset-root`, `--dry-run`, `--rebuild`, `--report-missing`) and orchestrates one isolated run per dataset profile via `process_dataset()`. |
+| [`service/config.py`](../service/config.py) | Loads or creates config JSON (`load_or_create_config`), resolves `dataset_root` (`--dataset-root` > `PLATE_DATASET_ROOT` > `local_config.json`) and relative paths, merges shared defaults with per-dataset profiles (`resolve_dataset_config`), validates `SUPPORTED_FORMATS`, and manages logger setup/teardown (`setup_logger`, `close_logger_handlers`). |
 | [`service/scanner.py`](../service/scanner.py) | Scans `image_dirs` (recursively when configured), deduplicates overlapping resolved file paths, detects duplicate filenames across directories, isolates files outside `dataset_root`, and returns POSIX relative paths. |
 | [`service/crop_parser.py`](../service/crop_parser.py) | Compiles format-specific filename regexes, shares character classification and optional OpenCV dimension reading (`np.fromfile` + `cv2.imdecode`), validates metadata, and dispatches parsing by `dataset_format`. |
 | [`service/manifest_store.py`](../service/manifest_store.py) | Owns `MANIFEST_COLUMNS`, loads existing CSVs without type/NA coercion, recomputes ordinal `frame_index` and deterministic sorting, writes atomically via temp file + `os.replace`, creates timestamped `.bak` backups, and reports missing paths. |
@@ -34,6 +34,12 @@ load_or_create_config()
 ## Configuration Structure
 
 `local_config.json` keeps shared defaults at top level and dataset-specific settings under `datasets`:
+
+`dataset_root` resolution precedence is:
+
+1. `--dataset-root PATH` CLI argument
+2. `PLATE_DATASET_ROOT` environment variable
+3. `dataset_root` (or legacy `project_root`) in `local_config.json` (resolved relative to the script directory when relative)
 
 ```json
 {

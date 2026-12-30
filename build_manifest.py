@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import pandas as pd
 
 from service.config import (
+    DATASET_ROOT_ENV_VAR,
     close_logger_handlers,
     load_or_create_config,
     normalize_extensions,
@@ -57,6 +59,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="Optional path to config JSON file (defaults to local_config.json next to this script).",
+    )
+    parser.add_argument(
+        "--dataset-root",
+        type=Path,
+        default=None,
+        help=(
+            "Optional root directory containing dataset folders and manifests "
+            f"(overrides {DATASET_ROOT_ENV_VAR} and 'dataset_root' in config)."
+        ),
     )
     parser.add_argument(
         "--dry-run",
@@ -231,7 +242,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
-    dataset_root = resolve_dataset_root(config, script_dir)
+    dataset_root = resolve_dataset_root(
+        config,
+        script_dir,
+        cli_dataset_root=args.dataset_root,
+        env_dataset_root=os.environ.get(DATASET_ROOT_ENV_VAR),
+    )
     datasets = config.get("datasets")
     if not isinstance(datasets, dict) or not datasets:
         print(

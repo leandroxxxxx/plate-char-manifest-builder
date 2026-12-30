@@ -9,6 +9,7 @@ from typing import Any
 
 
 SUPPORTED_FORMATS = frozenset({"real", "semi_synthetic"})
+DATASET_ROOT_ENV_VAR = "PLATE_DATASET_ROOT"
 
 SHARED_DATASET_KEYS = (
     "recursive",
@@ -74,8 +75,19 @@ def load_or_create_config(
     return merged, False
 
 
-def resolve_dataset_root(config: dict[str, Any], script_dir: Path) -> Path:
-    """Resolve dataset_root relative to the script directory when needed."""
+def resolve_dataset_root(
+    config: dict[str, Any],
+    script_dir: Path,
+    cli_dataset_root: Path | None = None,
+    env_dataset_root: str | None = None,
+) -> Path:
+    """Resolve dataset_root with precedence: CLI > env var > config > script_dir."""
+    if cli_dataset_root is not None:
+        return Path(cli_dataset_root).expanduser().resolve()
+
+    if env_dataset_root is not None and env_dataset_root.strip():
+        return Path(env_dataset_root.strip()).expanduser().resolve()
+
     root_cfg = config.get("dataset_root")
     if not root_cfg:
         root_cfg = config.get("project_root")

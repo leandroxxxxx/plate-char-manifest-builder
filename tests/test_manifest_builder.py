@@ -6,16 +6,22 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import logging
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 import pandas as pd
 
 import build_manifest
-from service.config import DEFAULT_CONFIG
+from service.config import (
+    DATASET_ROOT_ENV_VAR,
+    DEFAULT_CONFIG,
+    resolve_dataset_root,
+)
 from service.crop_parser import (
     build_filename_regex_for_format,
     validate_and_parse_crop,
@@ -406,6 +412,55 @@ class ScannerTests(unittest.TestCase):
             )
 
 
+class DatasetRootResolutionTests(unittest.TestCase):
+    def test_precedence_cli_env_config_and_relative_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            script_dir = base / "repo"
+            cli_root = base / "cli_root"
+            env_root = base / "env_root"
+            cfg_root = base / "cfg_root"
+
+            cfg = {"dataset_root": str(cfg_root)}
+
+            # CLI overrides both env and config
+            resolved = resolve_dataset_root(
+                cfg,
+                script_dir,
+                cli_dataset_root=cli_root,
+                env_dataset_root=str(env_root),
+            )
+            self.assertEqual(resolved, cli_root.resolve())
+
+            # Env overrides config
+            resolved = resolve_dataset_root(
+                cfg,
+                script_dir,
+                cli_dataset_root=None,
+                env_dataset_root=str(env_root),
+            )
+            self.assertEqual(resolved, env_root.resolve())
+
+            # Empty/whitespace env falls back to config
+            resolved = resolve_dataset_root(
+                cfg,
+                script_dir,
+                cli_dataset_root=None,
+                env_dataset_root="   ",
+            )
+            self.assertEqual(resolved, cfg_root.resolve())
+
+            # Relative config resolves against script_dir
+            relative_cfg = {"dataset_root": "../shared_data"}
+            resolved = resolve_dataset_root(
+                relative_cfg,
+                script_dir,
+                cli_dataset_root=None,
+                env_dataset_root=None,
+            )
+            self.assertEqual(resolved, (script_dir / "../shared_data").resolve())
+
+
 class EndToEndCLITests(unittest.TestCase):
     def _setup_workspace(self, root: Path) -> Path:
         config_path = root / "config.json"
@@ -425,12 +480,66 @@ class EndToEndCLITests(unittest.TestCase):
         _write_png(synth_dir / "2026-12-24_camera-minha_000003_0.png", height=16, width=10)
         return config_path
 
-    def _run_cli(self, argv: list[str]) -> tuple[int, str, str]:
+    def _run_cli(
+        self, argv: list[str], env_dataset_root: str | None = None
+    ) -> tuple[int, str, str]:
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = build_manifest.main(argv)
+        env_patch = {
+            k: v for k, v in os.environ.items() if k != DATASET_ROOT_ENV_VAR
+        }
+        if env_dataset_root is not None:
+            env_patch[DATASET_ROOT_ENV_VAR] = env_dataset_root
+        with patch.dict(os.environ, env_patch, clear=True):
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                code = build_manifest.main(argv)
         return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_cli_dataset_root_and_env_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            workspace = base / "workspace"
+            workspace.mkdir(parents=True, exist_ok=True)
+            dummy_cfg_root = base / "dummy_cfg_root"
+            dummy_env_root = base / "dummy_env_root"
+
+            config_path = self._setup_workspace(workspace)
+            cfg = json.loads(config_path.read_text(encoding="utf-8"))
+            cfg["dataset_root"] = str(dummy_cfg_root)
+            config_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+            real_manifest = workspace / "manifests/manifest_real.csv"
+
+            # Env var overrides config dataset_root
+            code, _out, err = self._run_cli(
+                ["--config", str(config_path), "--dataset", "real"],
+                env_dataset_root=str(workspace),
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertTrue(real_manifest.exists())
+            self.assertFalse((dummy_cfg_root / "manifests/manifest_real.csv").exists())
+
+            # CLI --dataset-root overrides both env var and config
+            synth_manifest = workspace / "manifests/manifest_semi_synthetic.csv"
+            code, _out, err = self._run_cli(
+                [
+                    "--config",
+                    str(config_path),
+                    "--dataset",
+                    "semi_synthetic",
+                    "--dataset-root",
+                    str(workspace),
+                ],
+                env_dataset_root=str(dummy_env_root),
+            )
+            self.assertEqual(code, 0, msg=err)
+            self.assertTrue(synth_manifest.exists())
+            self.assertFalse(
+                (dummy_env_root / "manifests/manifest_semi_synthetic.csv").exists()
+            )
+            self.assertFalse(
+                (dummy_cfg_root / "manifests/manifest_semi_synthetic.csv").exists()
+            )
 
     def test_cli_workflows(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -48,6 +48,8 @@ Process all configured datasets:
 
 ```bash
 .venv/bin/python build_manifest.py --all
+# pass dataset root directly via CLI (overrides env var and config):
+.venv/bin/python build_manifest.py --all --dataset-root /path/to/plate-char-dataset
 # or via the helper script (defaults to --all, forwards extra flags):
 ./executar.sh
 ./executar.sh --dataset semi_synthetic --dry-run
@@ -55,6 +57,7 @@ Process all configured datasets:
 
 Useful flags:
 
+- `--dataset-root PATH`: Override the root directory containing `data/` and `manifests/`. Resolution precedence is: `--dataset-root` > `PLATE_DATASET_ROOT` environment variable > `dataset_root` in `local_config.json`.
 - `--dry-run`: Validate and print summary without writing manifests or backups.
 - `--rebuild`: Back up the existing manifest (`*.bak`) and rebuild from scratch.
 - `--report-missing`: List manifest entries whose image files no longer exist on disk.
