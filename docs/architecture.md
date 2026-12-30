@@ -47,7 +47,7 @@ If none of the four is set, the CLI exits with status `1` and an error message o
 ```json
 {
   "recursive": true,
-  "image_extensions": [".png"],
+  "image_extensions": [".png", ".jpg", ".jpeg"],
   "read_image_size": true,
   "expected_plate_length": 7,
   "lighting_map": {"l": "light", "d": "dark"},

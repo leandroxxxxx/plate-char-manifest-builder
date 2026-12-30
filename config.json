@@ -1,7 +1,9 @@
 {
   "recursive": true,
   "image_extensions": [
-    ".png"
+    ".png",
+    ".jpg",
+    ".jpeg"
   ],
   "read_image_size": true,
   "expected_plate_length": 7,

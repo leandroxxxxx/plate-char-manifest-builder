@@ -31,7 +31,7 @@ REQUIRED_DATASET_KEYS = (
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "recursive": True,
-    "image_extensions": [".png"],
+    "image_extensions": [".png", ".jpg", ".jpeg"],
     "read_image_size": True,
     "expected_plate_length": 7,
     "lighting_map": {"l": "light", "d": "dark"},
